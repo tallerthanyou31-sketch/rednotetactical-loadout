@@ -52,6 +52,7 @@ pre{background:#000;border:1px solid var(--line);padding:10px;font-size:11px;max
 </aside>
 </main>
 <script>
+/* w = active draw (W, counted in telemetry). sb = standby W. pk = peak W. g = weight in grams (null = TBD). lat = latency. mods = stat modifiers. lore = lore notes. */
 var ITEMS=[
 {id:'radio',cat:'COMMS',name:'Handheld radio',w:12,g:320,d:'Primary voice comms, programmable channels.'},
 {id:'gps',cat:'COMMS',name:'GPS unit',w:3,g:150,d:'Position and waypoint navigation.'},
@@ -67,15 +68,45 @@ var ITEMS=[
 {id:'pump',cat:'CAMP',name:'Water pump',w:30,g:400,d:'Intermittent pressure pump.'},
 {id:'ox',cat:'MEDICAL',name:'Pulse oximeter',w:0.5,g:30,d:'Vitals monitoring.'},
 {id:'conc',cat:'MEDICAL',name:'Portable oxygen concentrator',w:90,g:2300,d:'Continuous medical load. Treat as priority.'},
-{id:'warm',cat:'FOOD',name:'Food warmer',w:50,g:700,d:'Short-duty cooking.'}
+{id:'warm',cat:'FOOD',name:'Food warmer',w:50,g:700,d:'Short-duty cooking.'},
+
+{id:'cov9',cat:'WEAPONS',name:'Covert-9 Sidearm',w:0,g:862,lat:'0.08 s draw',mods:'Threat rating 40; 17+1 capacity',d:'Lightweight matte black tactical sidearm with inline crimson reflex optic.',lore:'Primary carry: 9mm 124gr +P subsonic hollow point (low muzzle flash, suppressed-ready). Secondary mag: frangible penetrator rounds for tight indoor containment. Optic: crimson micro reflex, 3 MOA. Holster: vacuum-formed matte black Kydex with passive retention lock. Weight 1.9 lb.'},
+{id:'cov9s',cat:'WEAPONS',name:'Covert-9 Suppressed Config',w:0,g:null,lat:'0.08 s draw',mods:'Subsonic load',d:'Covert-9 platform in suppressed-ready configuration.',lore:'Suppressor model and weight are not specified in lore. Based on the suppressed-ready note in the Covert-9 spec. Weight pending confirmation.'},
+
+{id:'onyx',cat:'BLADES',name:'Onyx Edge v1',w:0,g:159,lat:'n/a (manual)',d:'3.4 in reverse tanto fixed blade.',lore:'CPM-20CV steel. Weight 0.35 lb. Carried in thigh plate sheath.'},
+{id:'kar',cat:'BLADES',name:'Tactical Combat Blade (karambit alt)',w:0,g:null,lat:'n/a (manual)',d:'Alternate close-quarters blade, karambit-style option.',lore:'Specs not yet defined in lore. Placeholder entry: blade length, steel, and weight pending.'},
+
+{id:'helm',cat:'HELM',name:'H.E.L.M. HUD Array',w:75,g:null,mods:'Threat identification; target locking',d:'High-Density Enhanced Localization Matrix. Helmet lens and screen system.',lore:'Draw is 45 W targeting array plus 30 W processing, 75 W continuous. Feeds sensor data, scanlines, and STT audio. Dual-mode lenses: Active Red Lumen Combat Mode and Stealth Off Mode. Links to ZO V.2 for target locking.'},
+{id:'helmx',cat:'HELM',name:'Pneumatic Helmet Expansion',w:75,g:null,lat:'0.42 s expansion',mods:'Full CBRN and ballistic coverage',d:'Converts the half-mask into a full ballistic helmet on command.',lore:'Four-piece telescoping pneumatic segments. Hermetic Pneumatic Perimeter Seal. Power draw 75 W. Lore flags regular maintenance; dirt or moisture can jam the actuators.'},
+{id:'cbrn',cat:'HELM',name:'Modular CBRN Half-Mask',w:0,g:null,mods:'CBRN filtration when sealed',d:'Crimson ballistic half-mask with twist-lock filter canisters.',lore:'Dual-mode airflow: ambient intake or sealed CBRN filtration. Chin purge valve and sub-vocal comms. Weight not specified in lore.'},
+
+{id:'magb',cat:'MOBILITY',name:'Mag-Grip Boots',w:150,sb:15,g:null,mods:'Vertical surface lock; kinetic landing absorption',d:'Neodymium electromagnet boots for vertical surface lock.',lore:'Burst 150 W, standby 15 W per brief. Lore lists 150 W as continuous active draw. Micro-magnetic arrays in carbon-rubber soles with kinetic-dampening inserts. Pulse kick for vertical launches. 500 kg peak impact tolerance. Lore runtime about 4 hours active field duty.'},
+{id:'wire',cat:'MOBILITY',name:'High-Tensile Grapple Wire Dart',w:20,g:null,lat:'0.35 s deploy (lore)',mods:'Rapid ascent; anchor',d:'Retractable high-tensile wire dart for rapid ascent and anchoring.',lore:'Spool motor 20 W. Braided high-tensile cable at least 1 inch thick, rated for full bodyweight. Tungsten-carbide dart tip. Right-sleeve JQ bracer mount.'},
+
+{id:'shield',cat:'DEFENSE',name:'Graphene Barrier Shield',w:200,g:null,lat:'0.15 s deploy',mods:'Kinetic dispersion; ballistic deflection',d:'Collapsible arm-mounted lattice shield for kinetic dispersion.',lore:'Carbon-graphene folding plates with obsidian titanium-alloy spine. Spring-lock deployment. Auto-retracts flush over the left forearm OLED. Kinetic dissipation circuit along hinge seams.'},
+{id:'chest',cat:'DEFENSE',name:'Ablative Composite Chest Plate',w:0,g:null,mods:'Impact dissipation (passive)',d:'Passive armor plate for impact dissipation.',lore:'Passive, 0 W. Weight not specified in lore.'},
+
+{id:'breach',cat:'GADGETS',name:'Breach Charge Driver',w:450,g:null,d:'Directional concussive pulse for breaching.',lore:'Burst 450 W. Matches the Breach / Quarantine protocol draw in the ZO V.2 mode table.'},
+{id:'fore',cat:'GADGETS',name:'Foresight Predictive Matrix',w:350,g:null,lat:'50 ms decision tick (20 Hz)',d:'Sustained combat telemetry and enemy pathing.',lore:'Matches the Foresight / Architect protocol draw (350 W). Produces a ranked top 3 move list on the gauntlet OLED.'},
+{id:'stealth',cat:'GADGETS',name:'Shadow Dampening Cloak',w:300,g:null,mods:'Thermal and acoustic suppression',d:'Acoustic and thermal suppression field.',lore:'Matches the Shadow / Trauma protocol draw (300 W). Thermal masking reduces suit signature to evade pursuit sensors.'},
+{id:'recdr',cat:'GADGETS',name:'Recon Drone Uplink',w:50,g:null,d:'Micro-drone aerial reconnaissance feed.',lore:'Matches the Recon / Ghost protocol draw (50 W).'},
+{id:'emp',cat:'GADGETS',name:'EMP Micro-Disruptor',w:400,g:null,mods:'Electronic stun',d:'Directional pulse that electronically stuns targets.',lore:'Burst 400 W. Note: lore defines the EMP Aura as a Null field that disables all high-tech gear in range, including the operator suit. Confirm whether this device is Red Note-owned.'},
+{id:'scram',cat:'GADGETS',name:'Frequency Scrambler',w:120,g:null,mods:'Acoustic and comms jamming',d:'Audio and comms jamming against acoustic threats.',lore:'Counter to acoustic threats such as Hertz.'},
+{id:'heatsync',cat:'GADGETS',name:'Thermal Cycle Dump (Heat Sync)',w:180,g:null,d:'Countermeasure against Overclock.',lore:'Counter to Overclock. Draw 180 W.'},
+{id:'acoustic',cat:'GADGETS',name:'Acoustic Listening Disks',w:0,g:null,d:'Throw-and-stick micro-audio relay disks.',lore:'Audio feeds ZO V.2 processing and the helmet HUD. Power draw not specified in lore.'},
+{id:'pellet',cat:'GADGETS',name:'Smart-Tag Locator Pellets',w:0,g:null,d:'Micro-tracker pellets that stick to armor or clothing.',lore:'Live distance and velocity feed to the H.E.L.M. display. Power draw not specified in lore.'},
+{id:'smoke',cat:'GADGETS',name:'Micro-CBRN Smoke Pellets',w:0,g:null,d:'Aerosol smoke pellets for fast cover.',lore:'Deployable from the utility belt. Compatible with the hermetic CBRN mask seal.'},
+{id:'shim',cat:'GADGETS',name:'Mag-Shim Lockpick',w:0,g:null,d:'Non-electronic shim that forces mechanical deadbolts and latches.',lore:'Custom-ground high-carbon steel shim with neodymium insert. Manual deployment.'},
+{id:'patch',cat:'GADGETS',name:'Micro-Coagulant Trauma Patch',w:0,g:null,mods:'Hemorrhage mitigation',d:'Medical-grade sealant built into the suit inner ballistic fabric.',lore:'Triggers automatically on kinetic impact or laceration and seals the wound to slow blood loss. Linked to the ZO V.2 vitals monitor.'}
 ];
 var state={sel:{},insp:null,last:null};
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
 function find(id){for(var k=0;k<ITEMS.length;k++){if(ITEMS[k].id===id)return ITEMS[k]}return null}
 function chosen(){return ITEMS.filter(function(i){return state.sel[i.id]})}
+function wlab(i){return i.g==null?'wt TBD':i.g+' g'}
 function tog(id){state.sel[id]=!state.sel[id];render()}
-function insp(id){var i=find(id);state.insp=id;$('card').innerHTML='<h3>'+esc(i.name)+'</h3><div class=meta>Category: '+i.cat+'</div><p>'+esc(i.d)+'</p><div class=meta>Average draw: '+i.w+' W</div><div class=meta>Weight: '+i.g+' g</div>'}
+function insp(id){var i=find(id);state.insp=id;var rows=[['Category',i.cat],['Active draw',i.w+' W'],['Standby draw',i.sb!=null?i.sb+' W':'none listed'],['Peak draw',i.pk!=null?i.pk+' W':'not listed'],['Weight',i.g==null?'TBD (not in lore)':i.g+' g'],['Latency',i.lat||'not listed'],['Stat modifiers',i.mods||'none listed'],['Lore notes',i.lore||'none']];$('card').innerHTML='<h3>'+esc(i.name)+'</h3><p>'+esc(i.d)+'</p>'+rows.map(function(r){return '<div class=meta>'+r[0]+': '+esc(r[1])+'</div>'}).join('')}
 function render(){
 var cats=[];ITEMS.forEach(function(i){if(cats.indexOf(i.cat)<0)cats.push(i.cat)});
 var h='';
@@ -83,7 +114,7 @@ cats.forEach(function(c){
 h+='<div class=cat><h2>'+c+'</h2><div class=grid>';
 ITEMS.filter(function(i){return i.cat===c}).forEach(function(i){
 var on=!!state.sel[i.id];
-h+='<div class="card'+(on?' on':'')+'"><h3>'+esc(i.name)+'</h3><div class=meta>'+i.w+' W avg &middot; '+i.g+' g</div><div class=row><button onclick="tog(\''+i.id+'\')">'+(on?'DROP':'ADD')+'</button><button onclick="insp(\''+i.id+'\')">INSPECT</button></div></div>';
+h+='<div class="card'+(on?' on':'')+'"><h3>'+esc(i.name)+'</h3><div class=meta>'+i.w+' W avg &middot; '+wlab(i)+'</div><div class=row><button onclick="tog(\''+i.id+'\')">'+(on?'DROP':'ADD')+'</button><button onclick="insp(\''+i.id+'\')">INSPECT</button></div></div>';
 });
 h+='</div></div>';
 });
@@ -91,19 +122,19 @@ $('gear').innerHTML=h;
 telemetry();
 }
 function telemetry(){
-var c=chosen();var W=0,G=0;
-c.forEach(function(i){W+=i.w;G+=i.g});
+var c=chosen();var W=0,G=0,S=0;
+c.forEach(function(i){W+=i.w;G+=(i.g||0);S+=(i.sb||0)});
 var cap=parseFloat($('cap').value)||1500;
 var hrs=W>0?cap/W:null;
 var pct=hrs===null?0:Math.min(100,hrs/24*100);
 var status=W===0?'IDLE':(hrs>=24?'NOMINAL':(hrs>=8?'CAUTION':'CRITICAL'));
-$('tele').innerHTML='<div class=meta>TOTAL AVG LOAD</div><div class=big>'+W.toFixed(1)+' W</div><div class=meta>ESTIMATED RUNTIME</div><div class=big>'+(hrs===null?'--':hrs.toFixed(1)+' h')+'</div><div class=bar><div class=fill style="width:'+pct.toFixed(0)+'%"></div></div><div class=meta>Bar shows runtime against a 24 h target.</div><div class=meta>TOTAL WEIGHT</div><div>'+(G/1000).toFixed(2)+' kg across '+c.length+' items</div><div class=meta>STATUS</div><div class=warn>'+status+'</div>';
-state.last={cap:cap,W:W,G:G,hrs:hrs,status:status};
+$('tele').innerHTML='<div class=meta>TOTAL AVG LOAD</div><div class=big>'+W.toFixed(1)+' W</div><div class=meta>STANDBY LOAD (NOT COUNTED ABOVE)</div><div>'+S.toFixed(1)+' W</div><div class=meta>ESTIMATED RUNTIME</div><div class=big>'+(hrs===null?'--':hrs.toFixed(1)+' h')+'</div><div class=bar><div class=fill style="width:'+pct.toFixed(0)+'%"></div></div><div class=meta>Bar shows runtime against a 24 h target.</div><div class=meta>TOTAL WEIGHT (ITEMS WITH KNOWN WEIGHT)</div><div>'+(G/1000).toFixed(2)+' kg across '+c.length+' items</div><div class=meta>STATUS</div><div class=warn>'+status+'</div>';
+state.last={cap:cap,W:W,S:S,G:G,hrs:hrs,status:status};
 }
 function exp(){
 telemetry();
 var L=state.last;
-var o={generated:new Date().toISOString(),battery_wh:L.cap,total_avg_watts:+L.W.toFixed(1),estimated_runtime_hours:L.hrs===null?null:+L.hrs.toFixed(2),total_weight_grams:L.G,status:L.status,items:chosen().map(function(i){return {id:i.id,name:i.name,category:i.cat,avg_watts:i.w,weight_grams:i.g}})};
+var o={generated:new Date().toISOString(),battery_wh:L.cap,total_avg_watts:+L.W.toFixed(1),standby_watts:+L.S.toFixed(1),estimated_runtime_hours:L.hrs===null?null:+L.hrs.toFixed(2),total_weight_grams:L.G,status:L.status,items:chosen().map(function(i){return {id:i.id,name:i.name,category:i.cat,avg_watts:i.w,standby_watts:i.sb==null?null:i.sb,weight_grams:i.g,latency:i.lat||null,stat_modifiers:i.mods||null}})};
 var s=JSON.stringify(o,null,2);
 $('out').textContent=s;
 var a=document.createElement('a');
