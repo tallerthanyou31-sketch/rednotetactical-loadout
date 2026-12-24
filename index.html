@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang=en>
+<head>
+<meta charset=UTF-8>
+<meta name=viewport content='width=device-width,initial-scale=1'>
+<title>Red Note Tactical Loadout Builder</title>
+<style>
+:root{--obs:#0a0909;--panel:#131113;--panel2:#1b1719;--line:#2c2326;--crim:#7a0f0f;--crim2:#b31717;--red:#e10600;--ember:#ff5a1f;--txt:#ece9ea;--mute:#9a9095}
+*{box-sizing:border-box}
+body{margin:0;background:var(--obs);color:var(--txt);font-family:Consolas,Menlo,monospace;min-height:100vh}
+body:after{content:'';position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(to bottom,rgba(255,255,255,.035) 0 1px,transparent 1px 3px);z-index:99}
+header{background:linear-gradient(90deg,var(--crim),#000);padding:18px 24px;border-bottom:2px solid var(--crim2);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+h1{margin:0;font-size:20px;letter-spacing:3px}
+.sub{color:#e7b3b3;font-size:12px;letter-spacing:2px;margin-top:4px}
+button,a.btn{background:transparent;color:var(--txt);border:1px solid var(--crim2);padding:8px 14px;font:inherit;font-size:12px;letter-spacing:1px;cursor:pointer;text-decoration:none;display:inline-block}
+button:hover,a.btn:hover{background:var(--crim)}
+main{display:grid;grid-template-columns:1fr 340px;gap:16px;padding:16px}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);padding:14px}
+h2{font-size:13px;letter-spacing:2px;color:var(--ember);margin:0 0 10px}
+.cat{margin-bottom:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.card{border:1px solid var(--line);background:var(--panel2);padding:10px}
+.card.on{border-color:var(--crim2);box-shadow:0 0 0 1px var(--crim) inset}
+.card h3{font-size:13px;margin:0 0 6px}
+.meta{font-size:11px;color:var(--mute);margin:4px 0}
+.row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.bar{height:14px;background:#000;border:1px solid var(--line);margin:8px 0}
+.fill{height:100%;background:linear-gradient(90deg,var(--crim),var(--red))}
+.big{font-size:26px;color:var(--ember)}
+.warn{color:var(--ember);font-weight:bold}
+input{background:#000;color:var(--txt);border:1px solid var(--line);padding:6px;width:100%;font:inherit;margin:4px 0 10px}
+pre{background:#000;border:1px solid var(--line);padding:10px;font-size:11px;max-height:260px;overflow:auto;white-space:pre-wrap;margin:0}
+</style>
+</head>
+<body>
+<header>
+<div><h1>RED NOTE TACTICAL</h1><div class=sub>LOADOUT BUILDER // 1500 WH TELEMETRY ENGINE</div></div>
+<a class=btn href='https://rednotetactical-links-zo-v2.vercel.app' target=_blank rel=noopener>LINKS HUB</a>
+</header>
+<main>
+<section class=panel><div id=gear></div></section>
+<aside>
+<div class=panel><h2>TELEMETRY</h2>
+<div class=meta>BATTERY CAPACITY (WH)</div>
+<input id=cap type=number value=1500 min=1 oninput=telemetry()>
+<div id=tele></div>
+<div class=row><button onclick=exp()>EXPORT JSON</button></div>
+</div>
+<div class=panel style='margin-top:16px'><h2>INSPECT</h2><div id=card class=meta>Select INSPECT on any item.</div></div>
+<div class=panel style='margin-top:16px'><h2>JSON OUTPUT</h2><pre id=out>Press EXPORT JSON.</pre></div>
+</aside>
+</main>
+<script>
+var ITEMS=[
+{id:'radio',cat:'COMMS',name:'Handheld radio',w:12,g:320,d:'Primary voice comms, programmable channels.'},
+{id:'gps',cat:'COMMS',name:'GPS unit',w:3,g:150,d:'Position and waypoint navigation.'},
+{id:'sat',cat:'COMMS',name:'Satellite messenger',w:2,g:110,d:'Two-way text and SOS signaling.'},
+{id:'head',cat:'LIGHTING',name:'Headlamp 1000 lm',w:10,g:140,d:'Hands-free white and red modes.'},
+{id:'lant',cat:'LIGHTING',name:'Area lantern',w:8,g:200,d:'Camp illumination, dimmable.'},
+{id:'cam',cat:'OPTICS',name:'Action camera',w:6,g:130,d:'Documentation and recording.'},
+{id:'bin',cat:'OPTICS',name:'Binoculars 10x42',w:0,g:600,d:'Passive optic, no power draw.'},
+{id:'tab',cat:'COMPUTE',name:'Rugged tablet',w:25,g:650,d:'Maps, logs, and checklists.'},
+{id:'drone',cat:'COMPUTE',name:'Mini drone',w:40,g:250,d:'Aerial recon, averaged flight draw.'},
+{id:'cool',cat:'CAMP',name:'12V cooler',w:45,g:3000,d:'Average compressor draw over duty cycle.'},
+{id:'heat',cat:'CAMP',name:'Electric heater',w:60,g:900,d:'Low setting, averaged.'},
+{id:'pump',cat:'CAMP',name:'Water pump',w:30,g:400,d:'Intermittent pressure pump.'},
+{id:'ox',cat:'MEDICAL',name:'Pulse oximeter',w:0.5,g:30,d:'Vitals monitoring.'},
+{id:'conc',cat:'MEDICAL',name:'Portable oxygen concentrator',w:90,g:2300,d:'Continuous medical load. Treat as priority.'},
+{id:'warm',cat:'FOOD',name:'Food warmer',w:50,g:700,d:'Short-duty cooking.'}
+];
+var state={sel:{},insp:null,last:null};
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function find(id){for(var k=0;k<ITEMS.length;k++){if(ITEMS[k].id===id)return ITEMS[k]}return null}
+function chosen(){return ITEMS.filter(function(i){return state.sel[i.id]})}
+function tog(id){state.sel[id]=!state.sel[id];render()}
+function insp(id){var i=find(id);state.insp=id;$('card').innerHTML='<h3>'+esc(i.name)+'</h3><div class=meta>Category: '+i.cat+'</div><p>'+esc(i.d)+'</p><div class=meta>Average draw: '+i.w+' W</div><div class=meta>Weight: '+i.g+' g</div>'}
+function render(){
+var cats=[];ITEMS.forEach(function(i){if(cats.indexOf(i.cat)<0)cats.push(i.cat)});
+var h='';
+cats.forEach(function(c){
+h+='<div class=cat><h2>'+c+'</h2><div class=grid>';
+ITEMS.filter(function(i){return i.cat===c}).forEach(function(i){
+var on=!!state.sel[i.id];
+h+='<div class="card'+(on?' on':'')+'"><h3>'+esc(i.name)+'</h3><div class=meta>'+i.w+' W avg &middot; '+i.g+' g</div><div class=row><button onclick="tog(\''+i.id+'\')">'+(on?'DROP':'ADD')+'</button><button onclick="insp(\''+i.id+'\')">INSPECT</button></div></div>';
+});
+h+='</div></div>';
+});
+$('gear').innerHTML=h;
+telemetry();
+}
+function telemetry(){
+var c=chosen();var W=0,G=0;
+c.forEach(function(i){W+=i.w;G+=i.g});
+var cap=parseFloat($('cap').value)||1500;
+var hrs=W>0?cap/W:null;
+var pct=hrs===null?0:Math.min(100,hrs/24*100);
+var status=W===0?'IDLE':(hrs>=24?'NOMINAL':(hrs>=8?'CAUTION':'CRITICAL'));
+$('tele').innerHTML='<div class=meta>TOTAL AVG LOAD</div><div class=big>'+W.toFixed(1)+' W</div><div class=meta>ESTIMATED RUNTIME</div><div class=big>'+(hrs===null?'--':hrs.toFixed(1)+' h')+'</div><div class=bar><div class=fill style="width:'+pct.toFixed(0)+'%"></div></div><div class=meta>Bar shows runtime against a 24 h target.</div><div class=meta>TOTAL WEIGHT</div><div>'+(G/1000).toFixed(2)+' kg across '+c.length+' items</div><div class=meta>STATUS</div><div class=warn>'+status+'</div>';
+state.last={cap:cap,W:W,G:G,hrs:hrs,status:status};
+}
+function exp(){
+telemetry();
+var L=state.last;
+var o={generated:new Date().toISOString(),battery_wh:L.cap,total_avg_watts:+L.W.toFixed(1),estimated_runtime_hours:L.hrs===null?null:+L.hrs.toFixed(2),total_weight_grams:L.G,status:L.status,items:chosen().map(function(i){return {id:i.id,name:i.name,category:i.cat,avg_watts:i.w,weight_grams:i.g}})};
+var s=JSON.stringify(o,null,2);
+$('out').textContent=s;
+var a=document.createElement('a');
+a.href=URL.createObjectURL(new Blob([s],{type:'application/json'}));
+a.download='rnt-loadout.json';
+a.click();
+}
+render();
+</script>
+</body>
+</html>
