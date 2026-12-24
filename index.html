@@ -14,9 +14,11 @@ h1{margin:0;font-size:20px;letter-spacing:3px}
 .sub{color:#e7b3b3;font-size:12px;letter-spacing:2px;margin-top:4px}
 button,a.btn{background:transparent;color:var(--txt);border:1px solid var(--crim2);padding:8px 14px;font:inherit;font-size:12px;letter-spacing:1px;cursor:pointer;text-decoration:none;display:inline-block}
 button:hover,a.btn:hover{background:var(--crim)}
+button.on{background:var(--crim)}
 main{display:grid;grid-template-columns:1fr 340px;gap:16px;padding:16px}
 @media(max-width:860px){main{grid-template-columns:1fr}}
-.panel{background:var(--panel);border:1px solid var(--line);padding:14px}
+.panel{background:var(--panel);border:1px solid var(--line);padding:14px;position:relative;overflow:hidden}
+.panel:before{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(to bottom,rgba(122,15,15,.07) 0 1px,transparent 1px 4px)}
 h2{font-size:13px;letter-spacing:2px;color:var(--ember);margin:0 0 10px}
 .cat{margin-bottom:18px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
@@ -28,7 +30,9 @@ h2{font-size:13px;letter-spacing:2px;color:var(--ember);margin:0 0 10px}
 .bar{height:14px;background:#000;border:1px solid var(--line);margin:8px 0}
 .fill{height:100%;background:linear-gradient(90deg,var(--crim),var(--red))}
 .big{font-size:26px;color:var(--ember)}
+.mah{font-size:22px;color:#ff8a6b;text-shadow:0 0 6px rgba(122,15,15,.8)}
 .warn{color:var(--ember);font-weight:bold}
+.sect{border-top:1px solid var(--crim);margin-top:12px;padding-top:10px}
 input{background:#000;color:var(--txt);border:1px solid var(--line);padding:6px;width:100%;font:inherit;margin:4px 0 10px}
 pre{background:#000;border:1px solid var(--line);padding:10px;font-size:11px;max-height:260px;overflow:auto;white-space:pre-wrap;margin:0}
 </style>
@@ -44,6 +48,9 @@ pre{background:#000;border:1px solid var(--line);padding:10px;font-size:11px;max
 <div class=panel><h2>TELEMETRY</h2>
 <div class=meta>BATTERY CAPACITY (WH)</div>
 <input id=cap type=number value=1500 min=1 oninput=telemetry()>
+<div class=meta>NOMINAL BUS VOLTAGE (V)</div>
+<div class=row><button onclick=setV(48)>48 V</button><button onclick=setV(24)>24 V</button><button onclick=setV(12)>12 V</button><button onclick=setV(3.7)>3.7 V CELL</button></div>
+<input id=volt type=number value=48 min=0.1 step=0.1 oninput=telemetry()>
 <div id=tele></div>
 <div class=row><button onclick=exp()>EXPORT JSON</button></div>
 </div>
@@ -107,6 +114,8 @@ function chosen(){return ITEMS.filter(function(i){return state.sel[i.id]})}
 function wlab(i){return i.g==null?'wt TBD':i.g+' g'}
 function tog(id){state.sel[id]=!state.sel[id];render()}
 function insp(id){var i=find(id);state.insp=id;var rows=[['Category',i.cat],['Active draw',i.w+' W'],['Standby draw',i.sb!=null?i.sb+' W':'none listed'],['Peak draw',i.pk!=null?i.pk+' W':'not listed'],['Weight',i.g==null?'TBD (not in lore)':i.g+' g'],['Latency',i.lat||'not listed'],['Stat modifiers',i.mods||'none listed'],['Lore notes',i.lore||'none']];$('card').innerHTML='<h3>'+esc(i.name)+'</h3><p>'+esc(i.d)+'</p>'+rows.map(function(r){return '<div class=meta>'+r[0]+': '+esc(r[1])+'</div>'}).join('')}
+function setV(v){$('volt').value=v;telemetry();}
+function fmt(n){return Math.round(n).toLocaleString('en-US')}
 function render(){
 var cats=[];ITEMS.forEach(function(i){if(cats.indexOf(i.cat)<0)cats.push(i.cat)});
 var h='';
@@ -125,16 +134,20 @@ function telemetry(){
 var c=chosen();var W=0,G=0,S=0;
 c.forEach(function(i){W+=i.w;G+=(i.g||0);S+=(i.sb||0)});
 var cap=parseFloat($('cap').value)||1500;
+var V=parseFloat($('volt').value)||48;
 var hrs=W>0?cap/W:null;
 var pct=hrs===null?0:Math.min(100,hrs/24*100);
 var status=W===0?'IDLE':(hrs>=24?'NOMINAL':(hrs>=8?'CAUTION':'CRITICAL'));
-$('tele').innerHTML='<div class=meta>TOTAL AVG LOAD</div><div class=big>'+W.toFixed(1)+' W</div><div class=meta>STANDBY LOAD (NOT COUNTED ABOVE)</div><div>'+S.toFixed(1)+' W</div><div class=meta>ESTIMATED RUNTIME</div><div class=big>'+(hrs===null?'--':hrs.toFixed(1)+' h')+'</div><div class=bar><div class=fill style="width:'+pct.toFixed(0)+'%"></div></div><div class=meta>Bar shows runtime against a 24 h target.</div><div class=meta>TOTAL WEIGHT (ITEMS WITH KNOWN WEIGHT)</div><div>'+(G/1000).toFixed(2)+' kg across '+c.length+' items</div><div class=meta>STATUS</div><div class=warn>'+status+'</div>';
-state.last={cap:cap,W:W,S:S,G:G,hrs:hrs,status:status};
+var packMah=cap/V*1000;
+var loadMa=W/V*1000;
+var totalMa=(W+S)/V*1000;
+$('tele').innerHTML='<div class=meta>TOTAL AVG LOAD</div><div class=big>'+W.toFixed(1)+' W</div><div class=meta>STANDBY LOAD (NOT COUNTED ABOVE)</div><div>'+S.toFixed(1)+' W</div><div class=meta>ESTIMATED RUNTIME</div><div class=big>'+(hrs===null?'--':hrs.toFixed(1)+' h')+'</div><div class=bar><div class=fill style="width:'+pct.toFixed(0)+'%"></div></div><div class=meta>Bar shows runtime against a 24 h target.</div>'+'<div class=sect><h2>POWER BUDGET // mAh</h2>'+'<div class=meta>PACK RATING @ '+V+' V NOMINAL</div><div class=mah>'+fmt(packMah)+' mAh</div><div class=meta>= '+cap+' Wh / '+V+' V x 1000</div>'+'<div class=meta>LOADOUT DRAW (ACTIVE)</div><div class=mah>'+fmt(loadMa)+' mA</div><div class=meta>= '+W.toFixed(1)+' W / '+V+' V x 1000</div>'+'<div class=meta>LOADOUT DRAW INCL. STANDBY</div><div>'+fmt(totalMa)+' mA</div></div>'+'<div class=sect><div class=meta>TOTAL WEIGHT (ITEMS WITH KNOWN WEIGHT)</div><div>'+(G/1000).toFixed(2)+' kg across '+c.length+' items</div><div class=meta>STATUS</div><div class=warn>'+status+'</div></div>';
+state.last={cap:cap,V:V,W:W,S:S,G:G,hrs:hrs,status:status,packMah:packMah,loadMa:loadMa,totalMa:totalMa};
 }
 function exp(){
 telemetry();
 var L=state.last;
-var o={generated:new Date().toISOString(),battery_wh:L.cap,total_avg_watts:+L.W.toFixed(1),standby_watts:+L.S.toFixed(1),estimated_runtime_hours:L.hrs===null?null:+L.hrs.toFixed(2),total_weight_grams:L.G,status:L.status,items:chosen().map(function(i){return {id:i.id,name:i.name,category:i.cat,avg_watts:i.w,standby_watts:i.sb==null?null:i.sb,weight_grams:i.g,latency:i.lat||null,stat_modifiers:i.mods||null}})};
+var o={generated:new Date().toISOString(),battery_wh:L.cap,nominal_voltage_v:L.V,pack_capacity_mah:+L.packMah.toFixed(0),active_load_ma:+L.loadMa.toFixed(1),total_load_ma_incl_standby:+L.totalMa.toFixed(1),total_avg_watts:+L.W.toFixed(1),standby_watts:+L.S.toFixed(1),estimated_runtime_hours:L.hrs===null?null:+L.hrs.toFixed(2),total_weight_grams:L.G,status:L.status,items:chosen().map(function(i){return {id:i.id,name:i.name,category:i.cat,avg_watts:i.w,standby_watts:i.sb==null?null:i.sb,weight_grams:i.g,latency:i.lat||null,stat_modifiers:i.mods||null}})};
 var s=JSON.stringify(o,null,2);
 $('out').textContent=s;
 var a=document.createElement('a');
