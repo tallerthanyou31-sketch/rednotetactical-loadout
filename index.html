@@ -29,6 +29,8 @@ h2{font-size:13px;letter-spacing:2px;color:var(--ember);margin:0 0 10px}
 .row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 .filters{margin-bottom:14px}
 .filters button{font-size:11px;padding:6px 9px}
+.presets button{font-size:11px;padding:7px 9px;text-align:left;width:100%}
+.pdesc{font-size:11px;color:#d9c9cc;border-left:2px solid var(--crim2);padding:6px 8px;margin:8px 0;min-height:48px;background:#000;line-height:1.4}
 .bar{height:14px;background:#000;border:1px solid var(--line);margin:8px 0}
 .fill{height:100%;background:linear-gradient(90deg,var(--crim),var(--red))}
 .big{font-size:26px;color:var(--ember)}
@@ -47,7 +49,13 @@ pre{background:#000;border:1px solid var(--line);padding:10px;font-size:11px;max
 <main>
 <section class=panel><div id=filters class='row filters'></div><div id=gear></div></section>
 <aside>
-<div class=panel><h2>TELEMETRY</h2>
+<div class=panel><h2>PRESETS</h2>
+<div class='row presets' id=presets></div>
+<div class=pdesc id=pdesc>Select a preset to load it. Items can be edited after loading.</div>
+<div class=meta id=pname>ACTIVE PRESET: NONE (CUSTOM)</div>
+<div class=row><button onclick=clearAll()>CLEAR ALL</button></div>
+</div>
+<div class=panel style='margin-top:16px'><h2>TELEMETRY</h2>
 <div class=meta>BATTERY CAPACITY (WH)</div>
 <input id=cap type=number value=1500 min=1 oninput=telemetry()>
 <div class=meta>NOMINAL BUS VOLTAGE (V)</div>
@@ -75,6 +83,7 @@ var ITEMS=[
 {id:'cool',cat:'CAMP',name:'12V cooler',w:45,g:3000,d:'Average compressor draw over duty cycle.'},
 {id:'heat',cat:'CAMP',name:'Electric heater',w:60,g:900,d:'Low setting, averaged.'},
 {id:'pump',cat:'CAMP',name:'Water pump',w:30,g:400,d:'Intermittent pressure pump.'},
+{id:'solar',cat:'CAMP',name:'Foldable Solar Charge Panel',w:0,g:650,est:1,d:'Input-only charge panel for trickle charging the pack.',lore:'Charge input only. Not counted in load figures. Weight 650 g is an estimate.'},
 {id:'ox',cat:'MEDICAL',name:'Pulse oximeter',w:0.5,g:30,d:'Vitals monitoring.'},
 {id:'conc',cat:'MEDICAL',name:'Portable oxygen concentrator',w:90,g:2300,d:'Continuous medical load. Treat as priority.'},
 {id:'warm',cat:'FOOD',name:'Food warmer',w:50,g:700,d:'Short-duty cooking.'},
@@ -146,15 +155,25 @@ var ITEMS=[
 {id:'ration',cat:'SURVIVAL',name:'High-Calorie Combat Ration Cube (24 h)',w:0,g:500,est:1,mods:'24-hour emergency ration',d:'Dense cube ration for 24 hours of emergency food.',lore:'One 24-hour emergency ration. Weight 500 g is an estimate.'},
 {id:'straw',cat:'SURVIVAL',name:'Water Filtration Straw (tactical survival)',w:0,g:60,est:1,mods:'Field water filtration',d:'Tactical survival straw for field water filtration.',lore:'Filters field water through the straw. Weight 60 g is an estimate.'}
 ];
-var state={sel:{},insp:null,last:null,filter:'ALL'};
+var PRESETS=[
+{id:'ghost',name:'GHOST // STEALTH INFILTRATION',desc:'Suppressed Covert-9 with Onyx Edge, lockpicks, acoustic disks, and bone-conduction comms. Adds shadow cloak (300 W) and recon drone (50 W). Note: with the cloak and drone the load is well above the sub-100 W target. Remove the cloak to stay under 100 W.',ids:['cov9s','onyx','stealth','recdr','shim','lockpick','acoustic','bone','cleats']},
+{id:'assault',name:'HEAVY ASSAULT // BREACH AND CLEAR',desc:'Compensated Covert-9 with ablative chest plate, breach charge, graphene shield, pneumatic helmet expansion, mag-grip boots, undersuit, and thigh plates. Maximum armor and durability.',ids:['cov9c','chest','breach','shield','helmx','magb','kevlar','thigh']},
+{id:'cyber',name:'CYBER // ELECTRONIC WARFARE',desc:'SDR signal sniffer, frequency scrambler, EMP disruptor, air-gapped cyber deck, USB exploit kit, Faraday pouches, satellite messenger, and foresight matrix.',ids:['sniffer','scram','emp','toughbook','usbkill','faraday','sat','fore']},
+{id:'recon',name:'RECON // HIGH-ALTITUDE MOBILITY',desc:'Grapple wire dart with pneumatic ascender, quad-sensor NVG and thermal, recon drone, action camera, glider flaps, GPS, and borescope.',ids:['wire','ascend','nvg','recdr','cam','wingflap','gps','borescope']},
+{id:'minimal',name:'MINIMALIST // DEEP CONCEALMENT',desc:'Covert-9 with ceramic push dagger, CBRN half-mask, mag-shim, trauma patch, quills, and tourniquet. Target under 1.5 kg total weight.',ids:['cov9','pushdag','cbrn','shim','patch','quills','tourn']},
+{id:'patrol',name:'SUSTAINED PATROL // 72-HOUR RECON',desc:'Balanced kit with solar charge panel, satellite messenger, radio, GPS, headlamp, HUD, field medical, 24 h ration, water straw, and fire steel. Note: a 72-hour run on 1500 Wh needs an average load near 21 W, and this preset draws more than that.',ids:['helm','sat','gps','radio','head','solar','tourn','chestseal','epi','ration','straw','firesteel','ox']}
+];
+var state={sel:{},insp:null,last:null,filter:'ALL',preset:null};
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
 function find(id){for(var k=0;k<ITEMS.length;k++){if(ITEMS[k].id===id)return ITEMS[k]}return null}
 function chosen(){return ITEMS.filter(function(i){return state.sel[i.id]})}
 function lb(g){return (g*0.00220462).toFixed(2)}
 function wlab(i){return i.g==null?'wt TBD':i.g+' g / '+lb(i.g)+' lb'}
-function tog(id){state.sel[id]=!state.sel[id];render()}
+function tog(id){state.sel[id]=!state.sel[id];state.preset=null;render()}
 function setF(c){state.filter=c;render()}
+function loadPreset(id){var p=null;for(var k=0;k<PRESETS.length;k++){if(PRESETS[k].id===id)p=PRESETS[k]}if(!p)return;state.sel={};p.ids.forEach(function(x){state.sel[x]=true});state.preset=id;render()}
+function clearAll(){state.sel={};state.preset=null;render()}
 function insp(id){var i=find(id);state.insp=id;var rows=[['Category',i.cat],['Active draw',i.w+' W'],['Standby draw',i.sb!=null?i.sb+' W':'none listed'],['Weight',i.g==null?'TBD':i.g+' g / '+lb(i.g)+' lb'+(i.est?' (estimate)':'')],['Latency',i.lat||'not listed'],['Stat modifiers',i.mods||'none listed'],['Lore notes',i.lore||'none']];$('card').innerHTML='<h3>'+esc(i.name)+'</h3><p>'+esc(i.d)+'</p>'+rows.map(function(r){return '<div class=meta>'+r[0]+': '+esc(r[1])+'</div>'}).join('')}
 function setV(v){$('volt').value=v;telemetry();}
 function fmt(n){return Math.round(n).toLocaleString('en-US')}
@@ -163,6 +182,11 @@ var cats=[];ITEMS.forEach(function(i){if(cats.indexOf(i.cat)<0)cats.push(i.cat)}
 var f='<button class="'+(state.filter==='ALL'?'on':'')+'" onclick="setF(\'ALL\')">ALL ('+ITEMS.length+')</button>';
 cats.forEach(function(c){var n=ITEMS.filter(function(i){return i.cat===c}).length;f+='<button class="'+(state.filter===c?'on':'')+'" onclick="setF(\''+c+'\')">'+c+' ('+n+')</button>'});
 $('filters').innerHTML=f;
+var ph='';PRESETS.forEach(function(p){ph+='<button class="'+(state.preset===p.id?'on':'')+'" onclick="loadPreset(\''+p.id+'\')">'+esc(p.name)+'</button>'});
+$('presets').innerHTML=ph;
+var pa=null;PRESETS.forEach(function(p){if(p.id===state.preset)pa=p});
+$('pdesc').textContent=pa?pa.desc:'Select a preset to load it. Items can be edited after loading.';
+$('pname').textContent='ACTIVE PRESET: '+(pa?pa.name:'NONE (CUSTOM)');
 var h='';
 cats.forEach(function(c){
 if(state.filter!=='ALL'&&state.filter!==c)return;
@@ -187,13 +211,13 @@ var status=W===0?'IDLE':(hrs>=24?'NOMINAL':(hrs>=8?'CAUTION':'CRITICAL'));
 var packMah=cap/V*1000;
 var loadMa=W/V*1000;
 var totalMa=(W+S)/V*1000;
-$('tele').innerHTML='<div class=meta>TOTAL AVG LOAD</div><div class=big>'+W.toFixed(1)+' W</div><div class=meta>STANDBY LOAD (NOT COUNTED ABOVE)</div><div>'+S.toFixed(1)+' W</div><div class=meta>ESTIMATED RUNTIME</div><div class=big>'+(hrs===null?'--':hrs.toFixed(1)+' h')+'</div><div class=bar><div class=fill style="width:'+pct.toFixed(0)+'%"></div></div><div class=meta>Bar shows runtime against a 24 h target.</div>'+'<div class=sect><h2>POWER BUDGET // mAh</h2>'+'<div class=meta>PACK RATING @ '+V+' V NOMINAL</div><div class=mah>'+fmt(packMah)+' mAh</div><div class=meta>= '+cap+' Wh / '+V+' V x 1000</div>'+'<div class=meta>LOADOUT DRAW (ACTIVE)</div><div class=mah>'+fmt(loadMa)+' mA</div><div class=meta>= '+W.toFixed(1)+' W / '+V+' V x 1000</div>'+'<div class=meta>LOADOUT DRAW INCL. STANDBY</div><div>'+fmt(totalMa)+' mA</div></div>'+'<div class=sect><div class=meta>TOTAL WEIGHT (ITEMS WITH KNOWN WEIGHT)</div><div>'+(G/1000).toFixed(2)+' kg / '+lb(G)+' lb across '+c.length+' items</div><div class=meta>STATUS</div><div class=warn>'+status+'</div></div>';
-state.last={cap:cap,V:V,W:W,S:S,G:G,hrs:hrs,status:status,packMah:packMah,loadMa:loadMa,totalMa:totalMa};
+$('tele').innerHTML='<div class=meta>TOTAL AVG LOAD</div><div class=big>'+W.toFixed(1)+' W</div><div class=meta>STANDBY LOAD (NOT COUNTED ABOVE)</div><div>'+S.toFixed(1)+' W</div><div class=meta>ESTIMATED RUNTIME</div><div class=big>'+(hrs===null?'--':hrs.toFixed(1)+' h')+'</div><div class=bar><div class=fill style="width:'+pct.toFixed(0)+'%"></div></div><div class=meta>Bar shows runtime against a 24 h target.</div>'+'<div class=sect><h2>POWER BUDGET // mAh</h2>'+'<div class=meta>PACK RATING @ '+V+' V NOMINAL</div><div class=mah>'+fmt(packMah)+' mAh</div><div class=meta>= '+cap+' Wh / '+V+' V x 1000</div>'+'<div class=meta>LOADOUT DRAW (ACTIVE)</div><div class=mah>'+fmt(loadMa)+' mA</div><div class=meta>= '+W.toFixed(1)+' W / '+V+' V x 1000</div>'+'<div class=meta>LOADOUT DRAW INCL. STANDBY</div><div>'+fmt(totalMa)+' mA</div></div>'+'<div class=sect><div class=meta>TOTAL WEIGHT</div><div>'+(G/1000).toFixed(2)+' kg / '+lb(G)+' lb across '+c.length+' items</div><div class=meta>STATUS</div><div class=warn>'+status+'</div></div>';
+state.last={cap:cap,V:V,W:W,S:S,G:G,hrs:hrs,status:status,packMah:packMah,loadMa:loadMa,totalMa:totalMa,preset:state.preset};
 }
 function exp(){
 telemetry();
 var L=state.last;
-var o={generated:new Date().toISOString(),battery_wh:L.cap,nominal_voltage_v:L.V,pack_capacity_mah:+L.packMah.toFixed(0),active_load_ma:+L.loadMa.toFixed(1),total_load_ma_incl_standby:+L.totalMa.toFixed(1),total_avg_watts:+L.W.toFixed(1),standby_watts:+L.S.toFixed(1),estimated_runtime_hours:L.hrs===null?null:+L.hrs.toFixed(2),total_weight_grams:L.G,total_weight_lb:+lb(L.G),status:L.status,items:chosen().map(function(i){return {id:i.id,name:i.name,category:i.cat,avg_watts:i.w,standby_watts:i.sb==null?null:i.sb,weight_grams:i.g,weight_lb:i.g==null?null:+lb(i.g),weight_is_estimate:!!i.est,latency:i.lat||null,stat_modifiers:i.mods||null}})};
+var o={generated:new Date().toISOString(),preset:L.preset,battery_wh:L.cap,nominal_voltage_v:L.V,pack_capacity_mah:+L.packMah.toFixed(0),active_load_ma:+L.loadMa.toFixed(1),total_load_ma_incl_standby:+L.totalMa.toFixed(1),total_avg_watts:+L.W.toFixed(1),standby_watts:+L.S.toFixed(1),estimated_runtime_hours:L.hrs===null?null:+L.hrs.toFixed(2),total_weight_grams:L.G,total_weight_lb:+lb(L.G),status:L.status,items:chosen().map(function(i){return {id:i.id,name:i.name,category:i.cat,avg_watts:i.w,standby_watts:i.sb==null?null:i.sb,weight_grams:i.g,weight_lb:i.g==null?null:+lb(i.g),weight_is_estimate:!!i.est,latency:i.lat||null,stat_modifiers:i.mods||null}})};
 var s=JSON.stringify(o,null,2);
 $('out').textContent=s;
 var a=document.createElement('a');
